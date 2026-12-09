@@ -4,23 +4,32 @@ function byId(rows) {
   return new Map(rows.map(row => [row.id, row]));
 }
 
-function sameAssignment(left, right) {
+export function sameAssignment(left, right) {
   return left.device === right.device && left.venue === right.venue &&
     left.window.opensMs === right.window.opensMs &&
     left.window.closesMs === right.window.closesMs;
 }
 
-function markers(before, after) {
+function offsetsOf(evidence) {
+  const offsets = new Set();
+  for (const row of evidence) {
+    offsets.add(row.offset);
+    for (const offset of row.clockOffsets ?? []) offsets.add(offset);
+  }
+  return [...offsets].sort((a, b) => a - b);
+}
+
+export function markerChanges(before, after, names = MARKERS) {
   const changes = [];
-  for (const marker of MARKERS) {
+  for (const marker of names) {
     const previous = before[marker];
     const current = after[marker];
     if (previous.state !== current.state || previous.delayMs !== current.delayMs) {
       changes.push({
         marker, before: previous.state, after: current.state,
         beforeDelayMs: previous.delayMs ?? null, afterDelayMs: current.delayMs ?? null,
-        beforeOffsets: previous.evidence.map(row => row.offset),
-        afterOffsets: current.evidence.map(row => row.offset)
+        beforeOffsets: offsetsOf(previous.evidence),
+        afterOffsets: offsetsOf(current.evidence)
       });
     }
   }
@@ -41,7 +50,7 @@ function matchesInterruption(before, after) {
     before.reasonCode === after.reasonCode;
 }
 
-function interruptionDifference(before, after) {
+export function interruptionDifference(before, after) {
   const previous = interruptions(before);
   const current = interruptions(after);
   const changed = previous.length !== current.length ||
@@ -69,7 +78,7 @@ export function compareReports(before, after) {
       totals.unmatched++;
       continue;
     }
-    const milestones = markers(left, right);
+    const milestones = markerChanges(left, right);
     const signal = interruptionDifference(left, right);
     let status;
     if (!comparable(left, right)) {

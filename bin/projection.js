@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 import { analyzeFiles } from '../screening/analyze.js';
 import { ingestCase, inspectCase, replayCase } from '../archive/case.js';
+import { diffSignoffs, signoffCase, submitSupplement } from '../archive/handover.js';
 import { writeTrainingCapture } from '../capture/controller.js';
 import { investigateCase } from '../archive/investigate.js';
 import { compareCases } from '../archive/compare.js';
@@ -14,7 +15,11 @@ const usage = `projection <operation> [options]
   replay  --archive <directory> --id <receipt>
   investigate --archive <directory> --id <receipt> --screening <screening>
   compare --archive <directory> --before <receipt> --after <receipt>
-  frames --capture <file> --offsets <comma-separated byte offsets>`;
+  frames --capture <file> --offsets <comma-separated byte offsets>
+  supplement --archive <directory> --capture <file>
+  signoff --archive <directory> --capture <file> --symbols <file> --schedule <file>
+  signoff --archive <directory> --previous <receipt> --supplements <id[,id...]>
+  signoff-diff --archive <directory> --before <receipt> --after <receipt>`;
 
 const commands = {
   capture: { required: ['out'], optional: ['profile'] },
@@ -24,7 +29,11 @@ const commands = {
   replay: { required: ['archive', 'id'], optional: [] },
   investigate: { required: ['archive', 'id', 'screening'], optional: [] },
   compare: { required: ['archive', 'before', 'after'], optional: [] },
-  frames: { required: ['capture', 'offsets'], optional: [] }
+  frames: { required: ['capture', 'offsets'], optional: [] },
+  supplement: { required: ['archive', 'capture'], optional: [] },
+  signoff: { required: ['archive'],
+    optional: ['capture', 'symbols', 'schedule', 'previous', 'supplements'] },
+  'signoff-diff': { required: ['archive', 'before', 'after'], optional: [] }
 };
 
 function options(command, args) {
@@ -61,6 +70,12 @@ async function execute(command, values) {
       return investigateCase(values.archive, values.id, values.screening);
     case 'compare':
       return compareCases(values.archive, values.before, values.after);
+    case 'supplement':
+      return submitSupplement(values.archive, values.capture);
+    case 'signoff':
+      return signoffCase(values.archive, values);
+    case 'signoff-diff':
+      return diffSignoffs(values.archive, values.before, values.after);
     case 'frames': {
       const fields = values.offsets.split(',');
       if (fields.some(field => !/^(0|[1-9][0-9]*)$/.test(field))) {

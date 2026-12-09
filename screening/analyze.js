@@ -1,6 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { decodeCapture } from '../capture/decoder.js';
+import { mergeSegments } from '../capture/merge.js';
 import { readSymbols } from '../reconstruct/symbols.js';
 import { readSchedule } from './schedule.js';
 import { reconstruct } from '../reconstruct/timeline.js';
@@ -31,10 +32,9 @@ export async function readDocument(path, name) {
   return Buffer.concat(pieces, length);
 }
 
-export async function analyzeCapture(capture, symbolsBytes, scheduleBytes) {
+export async function analyzeDecoded(decoded, symbolsBytes, scheduleBytes) {
   const images = readSymbols(parseDocument(symbolsBytes, 'symbols'));
   const schedule = readSchedule(parseDocument(scheduleBytes, 'schedule'));
-  const decoded = await decodeCapture(capture);
   const timeline = reconstruct(decoded, images);
   const assessment = assessScreenings(schedule, timeline);
   return {
@@ -46,6 +46,14 @@ export async function analyzeCapture(capture, symbolsBytes, scheduleBytes) {
     reconstruction: { ...timeline.stats, issues: timeline.issues, coverage: timeline.coverage },
     ...assessment
   };
+}
+
+export async function analyzeCapture(capture, symbolsBytes, scheduleBytes) {
+  return analyzeDecoded(await decodeCapture(capture), symbolsBytes, scheduleBytes);
+}
+
+export async function analyzeSegments(segments, symbolsBytes, scheduleBytes) {
+  return analyzeDecoded(await mergeSegments(segments), symbolsBytes, scheduleBytes);
 }
 
 export async function analyzeFiles(paths) {

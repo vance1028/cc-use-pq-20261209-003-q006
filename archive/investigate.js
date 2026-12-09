@@ -1,5 +1,5 @@
 import { CAPTURE_LIMIT, ObjectStore } from './objects.js';
-import { replayCase } from './case.js';
+import { receiptCaptures, replayCase } from './case.js';
 import { selectFrames } from '../capture/describe.js';
 import { triage } from '../screening/triage.js';
 
@@ -8,13 +8,19 @@ function corresponding(reference, frame) {
     .every(([key, value]) => frame.record[key] === value);
 }
 
+async function* streamCaptures(store, receipt) {
+  for (const item of receiptCaptures(receipt)) {
+    yield* store.streamObject(item, CAPTURE_LIMIT);
+  }
+}
+
 export async function investigateCase(root, id, screening) {
   const { report, receipt } = await replayCase(root, id);
   const finding = triage(report, screening);
   if (!finding.evidence.length) return { id, ...finding, frames: [] };
   const archive = new ObjectStore(root);
-  const capture = archive.streamObject(receipt.objects.capture, CAPTURE_LIMIT);
-  const frames = await selectFrames(capture, finding.evidence.map(row => row.offset));
+  const frames = await selectFrames(streamCaptures(archive, receipt),
+    finding.evidence.map(row => row.offset));
   const verified = finding.evidence.map((reference, index) => {
     const frame = frames[index];
     if (!corresponding(reference, frame)) {

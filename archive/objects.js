@@ -123,12 +123,17 @@ export class ObjectStore {
     return { source, ...hasher(maxBytes) };
   }
 
-  async verify(kind, expected, maxBytes) {
-    const measured = this.#measured(kind, expected.sha256, maxBytes);
+  async probe(kind, digest, maxBytes) {
+    const measured = this.#measured(kind, digest, maxBytes);
     await pipeline(measured.source, measured.stream, new Writable({
       write(_chunk, _encoding, done) { done(); }
     }));
-    if (!same(measured.descriptor(), expected)) throw new Error(`object integrity mismatch: ${expected.sha256}`);
+    return measured.descriptor();
+  }
+
+  async verify(kind, expected, maxBytes) {
+    const actual = await this.probe(kind, expected.sha256, maxBytes);
+    if (!same(actual, expected)) throw new Error(`object integrity mismatch: ${expected.sha256}`);
   }
 
   async read(kind, digest, maxBytes, expected) {
